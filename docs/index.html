@@ -1,0 +1,634 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Stochastic Transit Network Simulator | NHPP & Rolling CVRP</title>
+  <style>
+    :root {
+      --bg: #0f172a;
+      --panel: #1e293b;
+      --border: #334155;
+      --text: #f8fafc;
+      --muted: #94a3b8;
+      --accent: #38bdf8;
+      --ok: #22c55e;
+      --warn: #f59e0b;
+      --crit: #ef4444;
+    }
+    * { box-sizing: border-box; font-family: system-ui, -apple-system, Segoe UI, Roboto, sans-serif; }
+    body {
+      margin: 0; background: var(--bg); color: var(--text);
+      display: flex; flex-direction: column; align-items: center; padding: 18px;
+    }
+    .container { width: 100%; max-width: 1120px; }
+    header {
+      display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center;
+      margin-bottom: 14px; gap: 10px;
+    }
+    h1 { font-size: 1.25rem; margin: 0; font-weight: 700; letter-spacing: -0.01em; }
+    .subtitle { font-size: 0.85rem; color: var(--muted); margin-top: 2px; }
+    .telemetry {
+      display: grid; grid-template-columns: repeat(5, 1fr); gap: 10px;
+      margin-bottom: 14px;
+    }
+    .card {
+      background: var(--panel); border: 1px solid var(--border);
+      border-radius: 10px; padding: 10px 14px;
+    }
+    .card-label { font-size: 0.72rem; text-transform: uppercase; color: var(--muted); letter-spacing: 0.04em; }
+    .card-val { font-size: 1.2rem; font-weight: 700; margin-top: 3px; font-variant-numeric: tabular-nums; }
+    .main-grid { display: grid; grid-template-columns: 300px 1fr; gap: 14px; }
+    .controls {
+      background: var(--panel); border: 1px solid var(--border);
+      border-radius: 10px; padding: 16px; display: flex; flex-direction: column; gap: 14px;
+    }
+    .ctrl-group { display: flex; flex-direction: column; gap: 6px; }
+    label { font-size: 0.82rem; font-weight: 600; color: #e2e8f0; display: flex; justify-content: space-between; }
+    select, input[type="range"] { width: 100%; cursor: pointer; }
+    select {
+      background: #0f172a; color: var(--text); border: 1px solid var(--border);
+      padding: 8px 10px; border-radius: 6px; font-size: 0.85rem;
+    }
+    .btn-row { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+    button {
+      background: #334155; color: var(--text); border: 1px solid #475569;
+      padding: 8px 10px; border-radius: 6px; font-size: 0.82rem; font-weight: 600;
+      cursor: pointer; transition: 0.15s;
+    }
+    button:hover { background: #475569; }
+    button.primary { background: #0284c7; border-color: #0369a1; }
+    button.primary:hover { background: #0369a1; }
+    button.shock { background: #7c3aed; border-color: #6d28d9; grid-column: span 2; }
+    button.shock:hover { background: #6d28d9; }
+    .legend { font-size: 0.78rem; color: var(--muted); line-height: 1.5; border-top: 1px solid var(--border); padding-top: 10px; }
+    .canvas-wrap {
+      position: relative; background: #0b1120; border: 1px solid var(--border);
+      border-radius: 10px; overflow: hidden;
+    }
+    canvas { display: block; width: 100%; height: 540px; }
+    .tooltip {
+      position: absolute; pointer-events: none; background: rgba(15, 23, 42, 0.95);
+      border: 1px solid var(--accent); border-radius: 6px; padding: 8px 10px;
+      font-size: 0.78rem; display: none; z-index: 10; min-width: 155px;
+    }
+    @media (max-width: 860px) {
+      .main-grid { grid-template-columns: 1fr; }
+      .telemetry { grid-template-columns: repeat(2, 1fr); }
+    }
+  </style>
+</head>
+<body>
+<div class="container">
+  <header>
+    <div>
+      <h1>Stochastic Transit Network & Rolling CVRP Sandbox</h1>
+      <div class="subtitle">NHPP Arrivals λ(t) = λ₀(1 + αt) • Finite FIFO Queues • Real-Time Topology Optimization</div>
+    </div>
+  </header>
+
+  <div class="telemetry">
+    <div class="card"><div class="card-label">Clock / Horizon</div><div class="card-val" id="m-time">0.0 / 400s</div></div>
+    <div class="card"><div class="card-label">Active Policy</div><div class="card-val" id="m-policy" style="font-size:0.98rem;">Simulated Annealing</div></div>
+    <div class="card"><div class="card-label">Delivered Pax</div><div class="card-val" id="m-deliv">0</div></div>
+    <div class="card"><div class="card-label">Peak Queue / C_max</div><div class="card-val" id="m-peak">0 / 8</div></div>
+    <div class="card"><div class="card-label">System Status</div><div class="card-val" id="m-status" style="color:var(--ok);">HEALTHY</div></div>
+  </div>
+
+  <div class="main-grid">
+    <div class="controls">
+      <div class="ctrl-group">
+        <label>Routing Policy</label>
+        <select id="policySelect">
+          <option value="SA" selected>Simulated Annealing (Rolling CVRP)</option>
+          <option value="HUB">Hub-and-Spoke Topology</option>
+          <option value="TWO_OPT">Rolling 2-Opt Heuristic</option>
+          <option value="GREEDY">Greedy Nearest-Neighbor</option>
+        </select>
+      </div>
+
+      <div class="ctrl-group">
+        <label>Base Arrival Rate (λ₀) <span id="lbl-lam">0.08</span></label>
+        <input type="range" id="lamSlider" min="0.04" max="0.18" step="0.01" value="0.08" />
+      </div>
+
+      <div class="ctrl-group">
+        <label>Arrival Growth (α) <span id="lbl-alpha">0.0015</span></label>
+        <input type="range" id="alphaSlider" min="0.0000" max="0.0040" step="0.0005" value="0.0015" />
+      </div>
+
+      <div class="ctrl-group">
+        <label>Queue Buffer Capacity (C_max) <span id="lbl-cap">8</span></label>
+        <input type="range" id="capSlider" min="4" max="14" step="1" value="8" />
+      </div>
+
+      <div class="ctrl-group">
+        <label>Simulation Speed <span id="lbl-speed">1.5x</span></label>
+        <input type="range" id="speedSlider" min="0.5" max="4.0" step="0.5" value="1.5" />
+      </div>
+
+      <div class="btn-row">
+        <button class="primary" id="btnPlay">Pause</button>
+        <button id="btnReset">New Seed</button>
+        <button class="shock" id="btnSpawn">+ Trigger Station Spawn Shock</button>
+      </div>
+
+      <div class="legend">
+        <strong>Shapes = Destination Classes:</strong><br/>
+        ● Circle &nbsp;|&nbsp; ▲ Triangle &nbsp;|&nbsp; ■ Square<br/>
+        <strong>Collapse Rule:</strong> If any station queue exceeds <em>C_max</em> for 25 cumulative seconds, network collapse triggers. Hover over any station to inspect live queue telemetry.
+      </div>
+    </div>
+
+    <div class="canvas-wrap">
+      <canvas id="simCanvas" width="820" height="540"></canvas>
+      <div class="tooltip" id="tooltip"></div>
+    </div>
+  </div>
+</div>
+
+<script>
+const LINE_COLORS = ["#38bdf8", "#f472b6", "#facc15"];
+const CLASSES = ["Circle", "Triangle", "Square"];
+const TAU_CRIT = 25.0;
+const HORIZON = 400.0;
+
+let seed = 42;
+function rand() {
+  seed = (seed * 1664525 + 1013904223) % 4294967296;
+  return seed / 4294967296;
+}
+
+let state = {};
+let running = true;
+let hoveredStation = null;
+
+function dist(a, b) {
+  return Math.hypot(a.x - b.x, a.y - b.y);
+}
+
+function evalLines(lines, stations, eta = 0.35, beta = 25.0) {
+  let cost = 0;
+  for (const line of lines) {
+    if (line.length < 2) { cost += 500; continue; }
+    const clsSet = new Set();
+    let lCost = 0;
+    for (let i = 0; i < line.length; i++) {
+      const s = stations[line[i]];
+      clsSet.add(s.cls);
+      if (i > 0) {
+        const prev = stations[line[i - 1]];
+        lCost += dist(prev, s) * (1 + eta * (prev.queue.length + s.queue.length));
+      }
+    }
+    cost += lCost + beta * Math.max(0, 3 - clsSet.size);
+  }
+  return cost;
+}
+
+function chunkArray(arr, k) {
+  const res = [];
+  for (let i = 0; i < k; i++) res.push([]);
+  arr.forEach((v, idx) => res[idx % k].push(v));
+  return res.filter(c => c.length > 0);
+}
+
+function computeRoutes(policy, stations) {
+  const ids = Object.keys(stations).map(Number);
+  if (ids.length < 2) return [ids];
+  const k = Math.min(3, Math.max(1, Math.floor(ids.length / 2)));
+
+  if (policy === "GREEDY") {
+    const unvis = new Set(ids);
+    const lines = [];
+    for (let l = 0; l < k && unvis.size > 0; l++) {
+      let curr = Math.min(...unvis);
+      unvis.delete(curr);
+      const line = [curr];
+      const targetLen = Math.max(3, Math.ceil(ids.length / k));
+      while (unvis.size > 0 && line.length < targetLen) {
+        let best = null, bestD = Infinity;
+        for (const u of unvis) {
+          const d = dist(stations[curr], stations[u]);
+          if (d < bestD) { bestD = d; best = u; }
+        }
+        unvis.delete(best);
+        line.push(best);
+        curr = best;
+      }
+      lines.push(line);
+    }
+    for (const rem of unvis) lines[lines.length - 1].push(rem);
+    return lines;
+  }
+
+  if (policy === "HUB") {
+    let hub = ids[0], bestSum = Infinity;
+    for (const h of ids) {
+      const s = ids.reduce((acc, o) => acc + dist(stations[h], stations[o]), 0);
+      if (s < bestSum) { bestSum = s; hub = h; }
+    }
+    const spokes = ids.filter(id => id !== hub).sort((a, b) =>
+      Math.atan2(stations[a].y - stations[hub].y, stations[a].x - stations[hub].x) -
+      Math.atan2(stations[b].y - stations[hub].y, stations[b].x - stations[hub].x)
+    );
+    const chunks = chunkArray(spokes, k);
+    return chunks.map(c => {
+      const mid = Math.floor(c.length / 2);
+      return [...c.slice(0, mid), hub, ...c.slice(mid)];
+    });
+  }
+
+  if (policy === "TWO_OPT") {
+    const sorted = [...ids].sort((a, b) => (stations[a].x + stations[a].y) - (stations[b].x + stations[b].y));
+    let lines = chunkArray(sorted, k);
+    let bestCost = evalLines(lines, stations);
+    for (let pass = 0; pass < 20; pass++) {
+      let improved = false;
+      for (let li = 0; li < lines.length; li++) {
+        const line = lines[li];
+        if (line.length < 4) continue;
+        for (let i = 0; i < line.length - 1; i++) {
+          for (let j = i + 2; j < line.length; j++) {
+            const candLine = [...line.slice(0, i + 1), ...line.slice(i + 1, j + 1).reverse(), ...line.slice(j + 1)];
+            const candLines = lines.map((l, idx) => idx === li ? candLine : l);
+            const c = evalLines(candLines, stations);
+            if (c + 1e-4 < bestCost) { lines = candLines; bestCost = c; improved = true; }
+          }
+        }
+      }
+      if (!improved) break;
+    }
+    return lines;
+  }
+
+  // Simulated Annealing
+  const shuffled = [...ids].sort(() => rand() - 0.5);
+  let curr = chunkArray(shuffled, k);
+  let currCost = evalLines(curr, stations);
+  let best = curr.map(l => [...l]);
+  let bestCost = currCost;
+
+  for (let step = 0; step < 220; step++) {
+    const temp = 40.0 * Math.pow(0.5 / 40.0, step / 219);
+    const cand = curr.map(l => [...l]);
+    const l1 = Math.floor(rand() * cand.length);
+    if (cand.length > 1 && rand() < 0.45) {
+      const l2 = Math.floor(rand() * cand.length);
+      if (l1 !== l2 && cand[l1].length > 2) {
+        const idx = Math.floor(rand() * cand[l1].length);
+        const [node] = cand[l1].splice(idx, 1);
+        const ins = Math.floor(rand() * (cand[l2].length + 1));
+        cand[l2].splice(ins, 0, node);
+      }
+    } else if (cand[l1].length >= 2) {
+      let i = Math.floor(rand() * cand[l1].length);
+      let j = Math.floor(rand() * cand[l1].length);
+      if (i > j) [i, j] = [j, i];
+      const seg = cand[l1].slice(i, j + 1).reverse();
+      cand[l1].splice(i, j - i + 1, ...seg);
+    }
+    const cCost = evalLines(cand, stations);
+    const delta = cCost - currCost;
+    if (delta < 0 || rand() < Math.exp(-delta / temp)) {
+      curr = cand; currCost = cCost;
+      if (cCost < bestCost) { best = cand.map(l => [...l]); bestCost = cCost; }
+    }
+  }
+  return best;
+}
+
+function spawnStation() {
+  const ids = Object.keys(state.stations).map(Number);
+  if (ids.length >= 15) return;
+  const nextId = ids.length ? Math.max(...ids) + 1 : 0;
+  for (let attempt = 0; attempt < 40; attempt++) {
+    const x = 70 + rand() * 680;
+    const y = 65 + rand() * 410;
+    if (Object.values(state.stations).every(s => Math.hypot(s.x - x, s.y - y) >= 75)) {
+      state.stations[nextId] = {
+        id: nextId, x, y,
+        cls: nextId % 3,
+        queue: [],
+        overload: 0
+      };
+      replan();
+      return;
+    }
+  }
+}
+
+function replan() {
+  const policy = document.getElementById("policySelect").value;
+  state.lines = computeRoutes(policy, state.stations);
+  state.trains = [];
+  state.lines.forEach((line, lIdx) => {
+    if (line.length >= 2) {
+      state.trains.push({ lineIdx: lIdx, segIdx: 0, prog: 0, dir: 1, pax: [] });
+      state.trains.push({ lineIdx: lIdx, segIdx: line.length - 2, prog: 0.5, dir: -1, pax: [] });
+    }
+  });
+}
+
+function initSim(newSeedVal = null) {
+  if (newSeedVal !== null) seed = newSeedVal;
+  state = {
+    t: 0,
+    delivered: 0,
+    collapsed: false,
+    failStation: null,
+    stations: {},
+    lines: [],
+    trains: [],
+    lastReplan: 0,
+    lastSpawnCheck: 0
+  };
+  for (let i = 0; i < 7; i++) spawnStation();
+  replan();
+}
+
+function stepSim(dt) {
+  if (state.collapsed || state.t >= HORIZON) return;
+  state.t = Math.min(HORIZON, state.t + dt);
+
+  const lam0 = parseFloat(document.getElementById("lamSlider").value);
+  const alpha = parseFloat(document.getElementById("alphaSlider").value);
+  const cMax = parseInt(document.getElementById("capSlider").value, 10);
+
+  // Dynamic spawn shock roughly every 45s
+  if (state.t - state.lastSpawnCheck >= 45 && Object.keys(state.stations).length < 13) {
+    state.lastSpawnCheck = state.t;
+    spawnStation();
+  }
+
+  // Rolling horizon replan every 35s
+  if (state.t - state.lastReplan >= 35) {
+    state.lastReplan = state.t;
+    replan();
+  }
+
+  // NHPP Arrivals
+  const lamT = lam0 * (1 + alpha * state.t);
+  for (const st of Object.values(state.stations)) {
+    if (rand() < lamT * dt) {
+      const choices = [0, 1, 2].filter(c => c !== st.cls);
+      const dest = choices[Math.floor(rand() * choices.length)];
+      st.queue.push({ dest, arrT: state.t });
+    }
+  }
+
+  // Move trains & process boarding/alighting
+  const lineClasses = state.lines.map(l => new Set(l.map(id => state.stations[id].cls)));
+  for (const tr of state.trains) {
+    const line = state.lines[tr.lineIdx];
+    if (!line || line.length < 2) continue;
+
+    tr.prog += dt * 0.65 * tr.dir;
+    let arrivedNode = null;
+
+    if (tr.prog >= 1) {
+      tr.prog = 0;
+      tr.segIdx++;
+      arrivedNode = line[tr.segIdx];
+      if (tr.segIdx >= line.length - 1) {
+        tr.segIdx = line.length - 2;
+        tr.prog = 1;
+        tr.dir = -1;
+      }
+    } else if (tr.prog <= 0) {
+      tr.prog = 0;
+      arrivedNode = line[tr.segIdx];
+      if (tr.segIdx <= 0) {
+        tr.dir = 1;
+      } else {
+        tr.segIdx--;
+        tr.prog = 1;
+      }
+    }
+
+    if (arrivedNode !== null) {
+      const st = state.stations[arrivedNode];
+      // Alight matches or transfer passengers
+      const stayOn = [];
+      for (const p of tr.pax) {
+        if (p.dest === st.cls) {
+          state.delivered++;
+        } else if (!lineClasses[tr.lineIdx].has(p.dest) &&
+          state.lines.some((ol, oi) => ol.includes(arrivedNode) && lineClasses[oi].has(p.dest))) {
+          st.queue.push(p);
+        } else {
+          stayOn.push(p);
+        }
+      }
+      tr.pax = stayOn;
+
+      // Board waiting passengers
+      const leftBehind = [];
+      for (const p of st.queue) {
+        if (tr.pax.length < 6 && (lineClasses[tr.lineIdx].has(p.dest) || state.lines.length > 1)) {
+          tr.pax.push(p);
+        } else {
+          leftBehind.push(p);
+        }
+      }
+      st.queue = leftBehind;
+    }
+  }
+
+  // Overload clock check
+  for (const st of Object.values(state.stations)) {
+    if (st.queue.length > cMax) {
+      st.overload += dt;
+      if (st.overload >= TAU_CRIT) {
+        state.collapsed = true;
+        state.failStation = st.id;
+        break;
+      }
+    } else {
+      st.overload = Math.max(0, st.overload - 0.5 * dt);
+    }
+  }
+}
+
+function drawShape(ctx, cls, x, y, r) {
+  ctx.beginPath();
+  if (cls === 0) {
+    ctx.arc(x, y, r, 0, Math.PI * 2);
+  } else if (cls === 1) {
+    ctx.moveTo(x, y - r * 1.18);
+    ctx.lineTo(x + r * 1.1, y + r * 0.9);
+    ctx.lineTo(x - r * 1.1, y + r * 0.9);
+    ctx.closePath();
+  } else {
+    ctx.rect(x - r * 0.92, y - r * 0.92, r * 1.84, r * 1.84);
+  }
+  ctx.fill();
+  ctx.stroke();
+}
+
+function render() {
+  const canvas = document.getElementById("simCanvas");
+  const ctx = canvas.getContext("2d");
+  ctx.clearRect(0, 0, canvas.width, canvas.height);
+
+  // Subtle background grid
+  ctx.strokeStyle = "rgba(148, 163, 184, 0.07)";
+  ctx.lineWidth = 1;
+  for (let gx = 40; gx < canvas.width; gx += 40) {
+    ctx.beginPath(); ctx.moveTo(gx, 0); ctx.lineTo(gx, canvas.height); ctx.stroke();
+  }
+  for (let gy = 40; gy < canvas.height; gy += 40) {
+    ctx.beginPath(); ctx.moveTo(0, gy); ctx.lineTo(canvas.width, gy); ctx.stroke();
+  }
+
+  // Draw transit lines
+  state.lines.forEach((line, idx) => {
+    if (line.length < 2) return;
+    ctx.strokeStyle = LINE_COLORS[idx % LINE_COLORS.length];
+    ctx.lineWidth = 5;
+    ctx.lineJoin = "round";
+    ctx.lineCap = "round";
+    ctx.beginPath();
+    line.forEach((sid, i) => {
+      const s = state.stations[sid];
+      const offset = (idx - 1) * 3;
+      if (i === 0) ctx.moveTo(s.x + offset, s.y + offset);
+      else ctx.lineTo(s.x + offset, s.y + offset);
+    });
+    ctx.stroke();
+  });
+
+  // Draw trains
+  for (const tr of state.trains) {
+    const line = state.lines[tr.lineIdx];
+    if (!line || line.length < 2) continue;
+    const sA = state.stations[line[tr.segIdx]];
+    const sB = state.stations[line[tr.segIdx + 1]];
+    if (!sA || !sB) continue;
+    const offset = (tr.lineIdx - 1) * 3;
+    const tx = sA.x + (sB.x - sA.x) * tr.prog + offset;
+    const ty = sA.y + (sB.y - sA.y) * tr.prog + offset;
+
+    ctx.fillStyle = "#ffffff";
+    ctx.strokeStyle = LINE_COLORS[tr.lineIdx % LINE_COLORS.length];
+    ctx.lineWidth = 2.5;
+    ctx.beginPath();
+    ctx.roundRect(tx - 9, ty - 6, 18, 12, 3);
+    ctx.fill();
+    ctx.stroke();
+
+    ctx.fillStyle = "#0f172a";
+    ctx.font = "bold 9px sans-serif";
+    ctx.textAlign = "center";
+    ctx.fillText(tr.pax.length, tx, ty + 3);
+  }
+
+  // Draw stations
+  const cMax = parseInt(document.getElementById("capSlider").value, 10);
+  let peakQ = 0;
+  for (const st of Object.values(state.stations)) {
+    const qLen = st.queue.length;
+    if (qLen > peakQ) peakQ = qLen;
+
+    // Overload halo ring
+    if (st.overload > 0) {
+      const pct = Math.min(1, st.overload / TAU_CRIT);
+      ctx.strokeStyle = "rgba(239, 68, 68, 0.85)";
+      ctx.lineWidth = 4;
+      ctx.beginPath();
+      ctx.arc(st.x, st.y, 23, -Math.PI / 2, -Math.PI / 2 + pct * Math.PI * 2);
+      ctx.stroke();
+    }
+
+    ctx.fillStyle = qLen > cMax ? "#ef4444" : qLen >= cMax - 2 ? "#f59e0b" : "#f8fafc";
+    ctx.strokeStyle = "#0f172a";
+    ctx.lineWidth = 3;
+    drawShape(ctx, st.cls, st.x, st.y, 14);
+
+    // Queue badge
+    ctx.fillStyle = "#0f172a";
+    ctx.font = "bold 11px sans-serif";
+    ctx.textAlign = "center";
+    ctx.fillText(qLen, st.x, st.y + 4);
+  }
+
+  // Update telemetry UI
+  document.getElementById("m-time").textContent = `${state.t.toFixed(1)} / ${HORIZON}s`;
+  const sel = document.getElementById("policySelect");
+  document.getElementById("m-policy").textContent = sel.options[sel.selectedIndex].text.split(" (")[0];
+  document.getElementById("m-deliv").textContent = state.delivered;
+  document.getElementById("m-peak").textContent = `${peakQ} / ${cMax}`;
+
+  const statusEl = document.getElementById("m-status");
+  if (state.collapsed) {
+    statusEl.textContent = `COLLAPSED (Node #${state.failStation})`;
+    statusEl.style.color = "var(--crit)";
+  } else if (state.t >= HORIZON) {
+    statusEl.textContent = "SURVIVED (T=400)";
+    statusEl.style.color = "var(--accent)";
+  } else if (peakQ > cMax) {
+    statusEl.textContent = "OVERLOAD WARNING";
+    statusEl.style.color = "var(--warn)";
+  } else {
+    statusEl.textContent = "HEALTHY";
+    statusEl.style.color = "var(--ok)";
+  }
+}
+
+// Event listeners
+document.getElementById("policySelect").addEventListener("change", () => replan());
+document.getElementById("lamSlider").addEventListener("input", e => document.getElementById("lbl-lam").textContent = parseFloat(e.target.value).toFixed(2));
+document.getElementById("alphaSlider").addEventListener("input", e => document.getElementById("lbl-alpha").textContent = parseFloat(e.target.value).toFixed(4));
+document.getElementById("capSlider").addEventListener("input", e => document.getElementById("lbl-cap").textContent = e.target.value);
+document.getElementById("speedSlider").addEventListener("input", e => document.getElementById("lbl-speed").textContent = `${parseFloat(e.target.value).toFixed(1)}x`);
+
+document.getElementById("btnPlay").addEventListener("click", e => {
+  running = !running;
+  e.target.textContent = running ? "Pause" : "Resume";
+});
+document.getElementById("btnReset").addEventListener("click", () => {
+  initSim(Math.floor(Math.random() * 100000));
+});
+document.getElementById("btnSpawn").addEventListener("click", () => spawnStation());
+
+const canvas = document.getElementById("simCanvas");
+const tooltip = document.getElementById("tooltip");
+canvas.addEventListener("mousemove", e => {
+  const rect = canvas.getBoundingClientRect();
+  const scaleX = canvas.width / rect.width;
+  const scaleY = canvas.height / rect.height;
+  const mx = (e.clientX - rect.left) * scaleX;
+  const my = (e.clientY - rect.top) * scaleY;
+
+  let found = null;
+  for (const st of Object.values(state.stations)) {
+    if (Math.hypot(st.x - mx, st.y - my) <= 20) { found = st; break; }
+  }
+  if (found) {
+    tooltip.style.display = "block";
+    tooltip.style.left = `${Math.min(rect.width - 170, e.clientX - rect.left + 12)}px`;
+    tooltip.style.top = `${Math.max(10, e.clientY - rect.top - 10)}px`;
+    tooltip.innerHTML = `
+      <strong>Station #${found.id} (${CLASSES[found.cls]})</strong><br/>
+      Queue: ${found.queue.length} pax<br/>
+      Overload Clock: ${found.overload.toFixed(1)}s / ${TAU_CRIT}s
+    `;
+  } else {
+    tooltip.style.display = "none";
+  }
+});
+
+initSim(42);
+let lastFrame = performance.now();
+function loop(now) {
+  const realDt = Math.min(0.1, (now - lastFrame) / 1000);
+  lastFrame = now;
+  const speed = parseFloat(document.getElementById("speedSlider").value);
+  if (running) stepSim(realDt * 4.0 * speed);
+  render();
+  requestAnimationFrame(loop);
+}
+requestAnimationFrame(loop);
+</script>
+</body>
+</html>
