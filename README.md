@@ -21,8 +21,9 @@ where $\mathbf{x}(v)$ are Euclidean coordinates, $k(v)$ is the passenger destina
    $$T_{\text{fail}} = \inf \{ t \ge 0 : \exists v \in V(t) \text{ such that } \tau(v, t) \ge \tau_{\text{crit}} \}$$
 
 ### 1.3 Rolling-Horizon Routing Objective
-At each replanning epoch or topological shock ($V(t) \neq V(t^-)$), the routing policy selects up to $L_{\max}$ transit lines $\mathcal{L} = \{\ell_1, \dots, \ell_L\}$ to minimize weighted congestion exposure and class-coverage penalties:
-$$\min_{\mathcal{L}} \sum_{\ell \in \mathcal{L}} \left[ \sum_{(u,v) \in \ell} \Vert{} \mathbf{x}(u) - \mathbf{x}(v) \Vert{}_2 \big(1 + \eta (\vert{}Q(u, t)\vert{} + \vert{}Q(v, t)\vert{})\big) + \beta \big(\vert{}\mathcal{K}\vert{} - \vert{}\mathcal{K}(\ell)\vert{}\big) \right]$$
+At each replanning epoch or topological shock where $V(t) \neq V(t^-)$, the routing policy selects a set of transit lines $\mathcal{L}$ (up to $L_{\max}$ lines) to minimize weighted congestion exposure and class-coverage penalties:
+
+$$\min_{\mathcal{L} = \{\ell_1, \dots, \ell_L\}} \sum_{\ell \in \mathcal{L}} \left[ \sum_{(u,v) \in \ell} \| \mathbf{x}(u) - \mathbf{x}(v) \|_2 \big(1 + \eta (|Q(u, t)| + |Q(v, t)|)\big) + \beta \big(|\mathcal{K}| - |\mathcal{K}(\ell)|\big) \right]$$
 
 ---
 
