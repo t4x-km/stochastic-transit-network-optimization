@@ -7,18 +7,22 @@ A headless discrete-event simulation and stochastic network optimization framewo
 ## 1. Mathematical Formulation
 
 ### 1.1 Network & State Space
-Let $G_t = (V_t, E_t)$ denote the planar transit graph at continuous time $t \ge 0$, where each station $v \in V_t$ lies at Euclidean coordinates $\mathbf{x}_v \in \mathbb{R}^2$, belongs to a passenger destination class $k_v \in \mathcal{K} = \lbrace \text{Circle}, \text{Triangle}, \text{Square} \rbrace$, and maintains a finite FIFO queue $Q_v(t)$ with soft buffer capacity $C_{\max} = 8$.
+Let $G(t) = (V(t), E(t))$ denote the planar transit graph at continuous time $t \ge 0$. Each station $v \in V(t)$ is defined by:
+
+$$\mathbf{x}(v) \in \mathbb{R}^2, \qquad k(v) \in \mathcal{K} = \{\text{Circle}, \text{Triangle}, \text{Square}\}, \qquad \vert{}Q(v, t)\vert{} \le C_{\max} = 8$$
+
+where $\mathbf{x}(v)$ are Euclidean coordinates, $k(v)$ is the passenger destination class, and $Q(v, t)$ is a finite FIFO queue with soft buffer capacity $C_{\max} = 8$.
 
 ### 1.2 Stochastic Arrival & Topology Dynamics
-1. **Non-Homogeneous Poisson Arrivals (NHPP):** Passengers of destination class $k \neq k_v$ arrive at station $v$ according to a time-varying Poisson intensity:
+1. **Non-Homogeneous Poisson Arrivals (NHPP):** Passengers of destination class $k \neq k(v)$ arrive at station $v$ according to a time-varying Poisson intensity:
    $$\lambda_v(t) = \lambda_0 (1 + \alpha t)$$
 2. **Spatial Node Spawns:** New stations emerge dynamically via a homogeneous spatial Poisson point process with rate $\mu_{\text{node}}$ subject to minimum pairwise Euclidean separation $d_{\min}$.
-3. **System Collapse (Queue Overflow):** If $\vert{}Q_v(t)\vert{} > C_{\max}$, an overload clock $\tau_v(t)$ accumulates at unit rate. Network failure occurs at stopping time:
-   $$T_{\text{fail}} = \inf \lbrace t \ge 0 : \exists v \in V_t \text{ such that } \tau_v(t) \ge \tau_{\text{crit}} \rbrace$$
+3. **System Collapse (Queue Overflow):** If $\vert{}Q(v, t)\vert{} > C_{\max}$, an overload clock $\tau(v, t)$ accumulates at unit rate. Network failure occurs at stopping time:
+   $$T_{\text{fail}} = \inf \{ t \ge 0 : \exists v \in V(t) \text{ such that } \tau(v, t) \ge \tau_{\text{crit}} \}$$
 
 ### 1.3 Rolling-Horizon Routing Objective
-At each replanning epoch or topological shock ($V_t \neq V_{t^-}$), the routing policy selects up to $L_{\max}$ transit lines $\mathcal{L} = \lbrace \ell_1, \dots, \ell_L \rbrace$ to minimize weighted congestion exposure and class-coverage penalties:
-$$\min_{\mathcal{L}} \sum_{\ell \in \mathcal{L}} \left[ \sum_{(u,v) \in \ell} \Vert{} \mathbf{x}_u - \mathbf{x}_v \Vert{}_2 \big(1 + \eta (\vert{}Q_u(t)\vert{} + \vert{}Q_v(t)\vert{})\big) + \beta \big(\vert{}\mathcal{K}\vert{} - \vert{}\mathcal{K}(\ell)\vert{}\big) \right]$$
+At each replanning epoch or topological shock ($V(t) \neq V(t^-)$), the routing policy selects up to $L_{\max}$ transit lines $\mathcal{L} = \{\ell_1, \dots, \ell_L\}$ to minimize weighted congestion exposure and class-coverage penalties:
+$$\min_{\mathcal{L}} \sum_{\ell \in \mathcal{L}} \left[ \sum_{(u,v) \in \ell} \Vert{} \mathbf{x}(u) - \mathbf{x}(v) \Vert{}_2 \big(1 + \eta (\vert{}Q(u, t)\vert{} + \vert{}Q(v, t)\vert{})\big) + \beta \big(\vert{}\mathcal{K}\vert{} - \vert{}\mathcal{K}(\ell)\vert{}\big) \right]$$
 
 ---
 
