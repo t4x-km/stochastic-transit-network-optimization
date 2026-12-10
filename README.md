@@ -1,4 +1,6 @@
 # Stochastic Queueing & Dynamic Network Optimization Engine
+[![Live Interactive Simulator](https://img.shields.io/badge/Live_Demo-Interactive_Transit_Sandbox-0284c7?style=for-the-badge&logo=github)](https://<your-username>.github.io/<your-repo-name>/)
+
 
 A headless discrete-event simulation and stochastic network optimization framework modeled on dynamic planar transit networks (*Mini Metro*). Built to study **Non-Homogeneous Poisson Process (NHPP)** multi-class queueing networks, **rolling-horizon Capacitated Vehicle Routing (CVRP)**, and **right-censored survival analysis (RMST & Log-Rank inference)** under finite-buffer overflow constraints.
 
